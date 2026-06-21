@@ -1,0 +1,765 @@
+// This is your Prisma schema file
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ──────────────────────────────────────────────
+// ENUMS
+// ──────────────────────────────────────────────
+
+enum UserRole {
+  SUPER_ADMIN
+  STATE_ADMIN
+  DISTRICT_ADMIN
+  PLAYER
+  COACH
+  MEMBER
+}
+
+enum MembershipStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum MembershipType {
+  CLUB
+  SCHOOL
+  ACADEMY
+  INDIVIDUAL
+}
+
+enum TournamentStatus {
+  DRAFT
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum TournamentCategory {
+  MEN_SINGLES
+  WOMEN_SINGLES
+  MEN_DOUBLES
+  WOMEN_DOUBLES
+  MIXED_DOUBLES
+  JUNIOR_BOYS
+  JUNIOR_GIRLS
+  SENIOR_MEN
+  SENIOR_WOMEN
+}
+
+enum CertificateType {
+  PARTICIPATION
+  ACHIEVEMENT
+  MEMBERSHIP
+  TRAINING
+  COACH_CERTIFICATION
+  COACH_RECOGNITION
+  COACH_TRAINING
+}
+
+enum CertificateStatus {
+  ACTIVE
+  EXPIRED
+  REVOKED
+}
+
+enum VerificationStatus {
+  VALID
+  EXPIRED
+  REVOKED
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum DonationPurpose {
+  GENERAL
+  TOURNAMENT
+  DEVELOPMENT
+  ACADEMY
+  EQUIPMENT
+  SCHOLARSHIP
+  OTHER
+}
+
+enum NewsCategory {
+  GENERAL
+  TOURNAMENT
+  DEVELOPMENT
+  ACHIEVEMENT
+  GOVERNANCE
+  EVENT
+  ANNOUNCEMENT
+}
+
+enum ContactStatus {
+  UNREAD
+  READ
+  REPLIED
+  ARCHIVED
+}
+
+enum NotificationType {
+  REGISTRATION_APPROVED
+  CERTIFICATE_GENERATED
+  TOURNAMENT_REGISTRATION
+  MEMBERSHIP_RENEWAL
+  PASSWORD_RESET
+  GENERAL
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum BloodGroup {
+  A_POSITIVE
+  A_NEGATIVE
+  B_POSITIVE
+  B_NEGATIVE
+  AB_POSITIVE
+  AB_NEGATIVE
+  O_POSITIVE
+  O_NEGATIVE
+}
+
+// ──────────────────────────────────────────────
+// USER & AUTHENTICATION
+// ──────────────────────────────────────────────
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String
+  role          UserRole @default(MEMBER)
+  isActive      Boolean  @default(true)
+  emailVerified Boolean  @default(false)
+  profileId     String?
+  profileType   String?
+  lastLoginAt   DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  player        Player?
+  coach         Coach?
+  member        Member?
+  sessions      Session[]
+  newsArticles  News[]
+  auditLogs     AuditLog[]
+  notifications Notification[]
+  district      District?  @relation(fields: [districtId], references: [id])
+  districtId    String?
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+// ──────────────────────────────────────────────
+// DISTRICTS
+// ──────────────────────────────────────────────
+
+model District {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  code      String   @unique
+  region    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  associations        DistrictAssociation[]
+  players             Player[]
+  coaches             Coach[]
+  tournaments         Tournament[]
+  members             Member[]
+  districtAdmins      User[]
+  districtRankings    DistrictRanking[]
+
+  @@map("districts")
+}
+
+model DistrictAssociation {
+  id           String            @id @default(cuid())
+  districtId   String
+  orgName      String
+  president    String
+  secretary    String
+  contact      String
+  email        String
+  address      String
+  website      String?
+  status       ApplicationStatus @default(SUBMITTED)
+  regCert      String?
+  nocDoc       String?
+  identityProof String?
+  otherDocs    String?
+  remarks      String?
+  appliedAt    DateTime          @default(now())
+  reviewedAt   DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  district District @relation(fields: [districtId], references: [id])
+
+  @@map("district_associations")
+}
+
+// ──────────────────────────────────────────────
+// MEMBERS
+// ──────────────────────────────────────────────
+
+model Member {
+  id             String           @id @default(cuid())
+  userId         String           @unique
+  memberNumber   String           @unique
+  type           MembershipType
+  status         MembershipStatus @default(PENDING)
+  fullName       String
+  email          String
+  phone          String
+  address        String?
+  districtId     String?
+  organization   String?
+  startDate      DateTime         @default(now())
+  expiryDate     DateTime?
+  digitalCardUrl String?
+  qrCodeUrl      String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  district District?  @relation(fields: [districtId], references: [id])
+
+  @@map("members")
+}
+
+// ──────────────────────────────────────────────
+// PLAYERS
+// ──────────────────────────────────────────────
+
+model Player {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  playerNumber    String   @unique
+  photoUrl        String?
+  fullName        String
+  dateOfBirth     DateTime
+  gender          Gender
+  bloodGroup      BloodGroup?
+  address         String?
+  city            String?
+  districtId      String?
+  mobile          String
+  email           String
+  emergencyContact String?
+  emergencyPhone  String?
+  aadhaarNumber   String?
+  parentName      String?
+  parentPhone     String?
+  photoIdUrl      String?
+  birthCertUrl    String?
+  medicalCertUrl  String?
+  idProofUrl      String?
+  membershipNumber String?
+  qrCodeUrl       String?
+  rankingPoints   Int      @default(0)
+  isActive        Boolean  @default(true)
+  status          MembershipStatus @default(PENDING)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user              User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  district          District?              @relation(fields: [districtId], references: [id])
+  certificates      Certificate[]
+  tournamentRegs    TournamentRegistration[]
+  player1Matches    TournamentMatch[] @relation("Player1Matches")
+  player2Matches    TournamentMatch[] @relation("Player2Matches")
+  winnerMatches     TournamentMatch[] @relation("WinnerMatches")
+  rankings          PlayerRanking[]
+
+  @@map("players")
+}
+
+// ──────────────────────────────────────────────
+// COACHES
+// ──────────────────────────────────────────────
+
+model Coach {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  coachNumber    String   @unique
+  photoUrl       String?
+  fullName       String
+  qualification  String
+  experience     Int
+  certification  String
+  specialization String?
+  districtId     String?
+  mobile         String
+  email          String
+  address        String?
+  certificatesUrl   String?
+  idProofUrl     String?
+  photoIdUrl     String?
+  isActive       Boolean  @default(true)
+  status         MembershipStatus @default(PENDING)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  district      District?       @relation(fields: [districtId], references: [id])
+  coachCertificates Certificate[]
+
+  @@map("coaches")
+}
+
+// ──────────────────────────────────────────────
+// TOURNAMENTS
+// ──────────────────────────────────────────────
+
+model Tournament {
+  id              String             @id @default(cuid())
+  name            String
+  venue           String
+  districtId      String
+  startDate       DateTime
+  endDate         DateTime
+  category        TournamentCategory
+  ageGroup        String?
+  registrationFee Decimal?           @db.Decimal(10, 2)
+  rules           String?
+  description     String?
+  posterUrl       String?
+  maxParticipants Int?
+  status          TournamentStatus   @default(DRAFT)
+  createdBy       String
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  district    District                @relation(fields: [districtId], references: [id])
+  registrations TournamentRegistration[]
+  matches       TournamentMatch[]
+
+  @@map("tournaments")
+}
+
+model TournamentRegistration {
+  id           String   @id @default(cuid())
+  tournamentId String
+  playerId     String
+  category     TournamentCategory
+  feePaid      Boolean  @default(false)
+  paymentId    String?
+  seed         Int?
+  createdAt    DateTime @default(now())
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  player     Player     @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, playerId])
+  @@map("tournament_registrations")
+}
+
+model TournamentMatch {
+  id           String   @id @default(cuid())
+  tournamentId String
+  round        Int
+  matchNumber  Int
+  player1Id    String?
+  player2Id    String?
+  winnerId     String?
+  score        String?
+  courtNumber  String?
+  scheduledAt  DateTime?
+  status       String   @default("SCHEDULED")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tournament Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  player1    Player?    @relation("Player1Matches", fields: [player1Id], references: [id])
+  player2    Player?    @relation("Player2Matches", fields: [player2Id], references: [id])
+  winner     Player?    @relation("WinnerMatches", fields: [winnerId], references: [id])
+
+  @@map("tournament_matches")
+}
+
+model PlayerRanking {
+  id         String @id @default(cuid())
+  playerId   String
+  points     Int    @default(0)
+  rank       Int?
+  season     String
+  category   TournamentCategory
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  player Player @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([playerId, season, category])
+  @@map("player_rankings")
+}
+
+model DistrictRanking {
+  id         String @id @default(cuid())
+  districtId String
+  points     Int    @default(0)
+  rank       Int?
+  season     String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  district District @relation(fields: [districtId], references: [id], onDelete: Cascade)
+
+  @@unique([districtId, season])
+  @@map("district_rankings")
+}
+
+// ──────────────────────────────────────────────
+// CERTIFICATES
+// ──────────────────────────────────────────────
+
+model Certificate {
+  id              String            @id @default(cuid())
+  certificateNumber String           @unique
+  playerId        String?
+  coachId         String?
+  type            CertificateType
+  status          CertificateStatus @default(ACTIVE)
+  title           String
+  description     String?
+  issueDate       DateTime          @default(now())
+  expiryDate      DateTime?
+  qrCodeUrl       String?
+  digitalSignature String?
+  verificationUrl String?
+  issuedBy        String
+  metadata        Json?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  player Player? @relation(fields: [playerId], references: [id])
+  coach  Coach?  @relation(fields: [coachId], references: [id])
+
+  @@index([playerId])
+  @@index([coachId])
+  @@map("certificates")
+}
+
+// ──────────────────────────────────────────────
+// NEWS & MEDIA
+// ──────────────────────────────────────────────
+
+model News {
+  id            String       @id @default(cuid())
+  title         String
+  slug          String       @unique
+  excerpt       String?
+  content       String       @db.Text
+  category      NewsCategory @default(GENERAL)
+  tags          String[]
+  featuredImage String?
+  isFeatured    Boolean      @default(false)
+  isPublished   Boolean      @default(false)
+  publishedAt   DateTime?
+  authorId      String
+  metaTitle     String?
+  metaDesc      String?
+  viewCount     Int          @default(0)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  author User @relation(fields: [authorId], references: [id])
+
+  @@map("news")
+}
+
+model Video {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  youtubeUrl  String
+  thumbnail   String?
+  duration    String?
+  category    String?
+  tags        String[]
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("videos")
+}
+
+model Album {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  coverImage  String?
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  images Gallery[]
+
+  @@map("albums")
+}
+
+model Gallery {
+  id        String   @id @default(cuid())
+  albumId   String
+  imageUrl  String
+  caption   String?
+  altText   String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  album Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
+
+  @@map("gallery_images")
+}
+
+// ──────────────────────────────────────────────
+// DONATIONS
+// ──────────────────────────────────────────────
+
+model Donation {
+  id            String          @id @default(cuid())
+  donorName     String
+  email         String
+  mobile        String?
+  amount        Decimal         @db.Decimal(10, 2)
+  purpose       DonationPurpose @default(GENERAL)
+  purposeOther  String?
+  paymentId     String?
+  razorpayOrderId String?
+  receiptUrl    String?
+  isAnonymous   Boolean         @default(false)
+  message       String?
+  createdAt     DateTime        @default(now())
+
+  @@map("donations")
+}
+
+// ──────────────────────────────────────────────
+// EQUIPMENT & PARTNERS
+// ──────────────────────────────────────────────
+
+model Equipment {
+  id          String   @id @default(cuid())
+  name        String
+  category    String
+  description String?
+  brand       String?
+  vendorName  String?
+  vendorUrl   String?
+  imageUrl    String?
+  price       Decimal? @db.Decimal(10, 2)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("equipment")
+}
+
+model Partner {
+  id        String   @id @default(cuid())
+  name      String
+  logoUrl   String?
+  website   String?
+  type      String
+  tier      String?
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("partners")
+}
+
+// ──────────────────────────────────────────────
+// PHYSIO PARTNERS
+// ──────────────────────────────────────────────
+
+model PhysioPartner {
+  id              String   @id @default(cuid())
+  name            String
+  photoUrl        String?
+  clinic          String
+  specialization  String
+  location        String
+  city            String?
+  district        String?
+  phone           String
+  email           String?
+  website         String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("physio_partners")
+}
+
+// ──────────────────────────────────────────────
+// EXECUTIVE COMMITTEE
+// ──────────────────────────────────────────────
+
+model ExecutiveMember {
+  id          String   @id @default(cuid())
+  name        String
+  designation String
+  photoUrl    String?
+  term        String?
+  bio         String?
+  email       String?
+  phone       String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("executive_members")
+}
+
+// ──────────────────────────────────────────────
+// DOCUMENTS & POLICIES
+// ──────────────────────────────────────────────
+
+model Document {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  description String?
+  category    String
+  fileUrl     String
+  fileSize    String?
+  fileType    String?
+  isPublished Boolean  @default(false)
+  downloadCount Int    @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("documents")
+}
+
+// ──────────────────────────────────────────────
+// CONTACT & GOVERNANCE
+// ──────────────────────────────────────────────
+
+model ContactMessage {
+  id        String        @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  subject   String
+  message   String        @db.Text
+  status    ContactStatus @default(UNREAD)
+  reply     String?
+  repliedAt DateTime?
+  createdAt DateTime      @default(now())
+
+  @@map("contact_messages")
+}
+
+model RTIDocument {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  category    String
+  fileUrl     String
+  year        String?
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("rti_documents")
+}
+
+model AntiDopingResource {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  source      String
+  fileUrl     String?
+  externalUrl String?
+  category    String
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("anti_doping_resources")
+}
+
+// ──────────────────────────────────────────────
+// AUDIT & NOTIFICATIONS
+// ──────────────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String
+  action     String
+  entity     String?
+  entityId   String?
+  details    Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  email     String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  usedAt    DateTime?
+
+  @@index([token])
+  @@map("password_reset_tokens")
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType @default(GENERAL)
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean          @default(false)
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
